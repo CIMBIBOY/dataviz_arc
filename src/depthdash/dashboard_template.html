@@ -125,7 +125,7 @@ __STATS__
 </div>
 <div class="small" id="lkNote">Mélység: 0–20 m (turbo színskála); hiba: AbsRel 0–0,5 (világos = nagy hiba); szürke = nincs GT. A DA2 nyers kimenete relatív diszparitás (nem méter), ezért saját színskálán mutatom (sárga = közel), és hibatérképe sincs. A nem „oracle” mélységképeket a tárolt „oracle” mélységből és a táblázat illesztési paramétereiből (fit_a, fit_b) számoltam vissza (DA2-nél közelítés). Csak ezt a négy illesztést mentettem el képként; a véletlen 10 % és a ToF-szerű illesztéshez nincs kép.</div>
 <div id="imgs"></div>
-<div class="note">3D pontfelhő (point cloud): valódi színek = GT, a többi szín = a bejelölt modellek „oracle” illesztés után (a 3D nézet mindig „oracle”). Egérrel forgatható; a jelmagyarázatra kattintva a rétegek ki-be kapcsolhatók.</div>
+<div class="note">3D pontfelhő (point cloud): valódi színek = GT, a többi szín = a bejelölt modellek „oracle” illesztés után (a 3D nézet mindig „oracle”). Minden modellt csak ott rajzolok ki, ahol GT pont is van (pl. az égbolton nincs), így ugyanazokat a pixeleket látod, mint amin a hibát mérem. Figyelem: az „oracle” a DA2-nél skála + eltolás (2 paraméter), a metrikus modelleknél csak skála (1 paraméter), ezért a DA2 itt kicsit előnyben van. Egérrel forgatható; a jelmagyarázatra kattintva a rétegek ki-be kapcsolhatók.</div>
 <div id="pc3d" class="plot" style="width:1300px;height:600px"></div></div>
 
 <script>__PLOTLY__</script>

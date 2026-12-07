@@ -191,9 +191,12 @@ def build_point_clouds(ex, frames, models, k_seq):
         packed = rgb[..., 0] * 65536 + rgb[..., 1] * 256 + rgb[..., 2]
         e = {"seq": frames[i]["seq"], "pos": frames[i]["pos"], "h": int(packed.shape[0]), "w": int(packed.shape[1]),
              "rgb": packed.flatten().tolist(), "gt": cm(ex[f"{i}/gt"]).flatten().tolist(), "m": {}}
+        gt_ok = np.asarray(e["gt"]) > 0
         for m in models:
             if f"{i}/{m}/oracle_z" in ex.files:
-                e["m"][m] = cm(ex[f"{i}/{m}/oracle_z"]).flatten().tolist()
+                # a model point is drawn only where the GT has a point too (the same pixels the scores use); without this
+                # a model that gives the sky a finite depth shows a wall of points with no GT counterpart
+                e["m"][m] = np.where(gt_ok, cm(ex[f"{i}/{m}/oracle_z"]).flatten(), 0).tolist()
         out["f"][str(i)] = e
     return out
 

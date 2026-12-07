@@ -13,7 +13,7 @@ DATA = os.path.join(ROOT, "data")
 
 PRE = r"""
 const _els={}; const _log=[];
-function mk(id){return {id:id,innerHTML:'',textContent:'',value:'',max:0,dataset:{},style:{},classList:{toggle(){}},onchange:null,oninput:null,onclick:null,on(){},_bound:false};}
+function mk(id){return {id:id,innerHTML:'',textContent:'',value:'',max:0,dataset:{},style:{setProperty(k,v){this[k]=v;}},classList:{toggle(){}},onchange:null,oninput:null,onclick:null,on(){},_bound:false};}
 const document={getElementById(id){ if(!_els[id]) _els[id]=mk(id); return _els[id];}, querySelectorAll(){return [];}};
 const window={dispatchEvent(){}}; function Event(){}
 function setTimeout(f){}
