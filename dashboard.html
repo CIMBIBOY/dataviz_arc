@@ -25,9 +25,9 @@ table.st td:first-child,table.val td:first-child,table.st th:first-child{text-al
 th{background:#eef1f6}
 #linked{margin:10px 18px 24px;background:#fff;border:1px solid #c9cfda;border-radius:4px;padding:8px 10px}
 #linked h3{margin:0 0 6px;font-size:14px}
-#imgs{display:flex;flex-wrap:wrap;gap:8px}
+#imgs{display:grid;grid-template-columns:repeat(var(--lkcols,5),minmax(0,1fr));gap:12px}
 #imgs figure{margin:0;font-size:11px;text-align:center}
-#imgs img{width:224px;image-rendering:auto;border:1px solid #bbb;display:block}
+#imgs img{width:100%;image-rendering:auto;border:1px solid #bbb;display:block}
 .small{font-size:11.5px;color:#555}
 .ctl{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;background:#fff;border:1px solid #d6dae1;border-radius:4px;padding:6px 10px;margin:4px 0 8px;max-width:1300px}
 .ctl label{display:flex;flex-direction:column;font-size:11.5px;color:#444;font-weight:600}
@@ -4278,13 +4278,15 @@ function linked(){
   const i = exs[LK.k], e = D.ex[i], a = LK.align;
   $('lkPosTxt').textContent = '#'+e.pos;
   $('lkTitle').textContent = SL(e.seq).split(' (')[0]+', képkocka #'+e.pos+', '+LK_ALIGN.find(x=>x.id===a).label;
-  const fig = (u,t) => u ? '<figure><img src="'+u+'"><figcaption>'+t+'</figcaption></figure>' : '<figure><div style="width:224px;height:168px;border:1px solid #bbb;display:flex;align-items:center;justify-content:center;color:#888;text-align:center">'+t+'</div></figure>';
+  const fig = (u,t) => u ? '<figure><img src="'+u+'"><figcaption>'+t+'</figcaption></figure>' : '<figure><div style="width:100%;aspect-ratio:4/3;border:1px solid #bbb;display:flex;align-items:center;justify-content:center;color:#888;text-align:center">'+t+'</div></figure>';
   const cols = MODELS.filter(m=>LK.models.has(m)).map(m => {
     const me = e[m] || {}, rel = isRel(m), ab = (me.abs||{})[a];
     const dcap = a==='raw' ? (rel ? 'nyers kimenet: relatív diszparitás (nem méter; saját skála, sárga = közel)' : 'nyers mélység (a modell saját mélysége), 0–20 m') : 'illesztett mélység, 0–20 m';
     const ecap = (a==='raw' && rel) ? 'nincs hibatérkép: a relatív kimenet nem méter' : 'hibatérkép (AbsRel)';
     return '<div class="mcol"><b>'+ML(m)+'</b><span>AbsRel = '+(ab===undefined?'NA':f3(ab))+'</span>'+fig(me['z_'+a], dcap)+fig(me[a], ecap)+(me.conf?fig(me.conf,'„confidence”'):'')+'</div>';
   });
+  const np = 1 + cols.length;   // panels: input + selected models; 6 panels -> 2 rows of 3, otherwise one row
+  $('imgs').style.setProperty('--lkcols', np === 6 ? 3 : Math.max(np, 1));
   $('imgs').innerHTML = '<div class="mcol"><b>Bemenet</b><span>&nbsp;</span>'+fig(e.rgb,'kép')+fig(e.gt,'valódi mélység (GT), 0–20 m')+'</div>' + cols.join('');
   pc3d(i);
 }
