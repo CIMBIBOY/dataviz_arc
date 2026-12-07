@@ -138,6 +138,8 @@ A `runs/main` tartalma és a `runs/q6` fájljai (a `q6/` almappába) együtt adj
 
 ## 10. Források és licencek
 
+**Erőforrás és jogok.** A számításokat a Komondor HPC GPU-szuperszámítógépen futtattam, a SatiNav Robotics Kft. céges keretei között. A munkát én készítettem, a jogokat a SatiNav Robotics Kft.-re ruháztam át: a nyilvános források (lásd a táblázatot) a saját licencük szerint nyilvánosak maradnak, minden más a SatiNav Robotics Kft. tulajdona (© 2026 SatiNav Robotics Kft.).
+
 A licenceket a hivatalos repókból és modellkártyákból ellenőriztem (2026. december).
 
 | Forrás | Hivatkozás | Licenc |
