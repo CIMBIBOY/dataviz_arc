@@ -98,8 +98,51 @@ def _example_frames(ex):
     return sorted({int(k.split("/")[0]) for k in ex.files})
 
 
-def build_examples(ex, frames, models):
+LK_ALIGNS = ("raw", "oracle", "sparse_random1", "sparse_lidar16")   # alignments whose error maps are stored in examples.npz
+DISP_FLOOR = 0.01
+
+
+def _fit_row(rows, a):
+    """table row of one frame x model for a linked-view alignment (the same rows the stored error maps come from)."""
+    if a == "raw":
+        r = rows[rows.family == "none"]
+    elif a == "oracle":
+        r = rows[(rows.family == "oracle") & rows.variant.isin(["huber", "median_scale"])]
+    else:
+        r = rows[(rows.family == "sparse") & (rows.condition == a.split("_", 1)[1])]
+    return r.iloc[0] if len(r) else None
+
+
+def aligned_depths(z_oracle, rows, relative):
+    """Depth maps of the other alignments, recomputed from the stored oracle-aligned depth and the stored fits
+    (fit_a, fit_b of table.parquet). Metric models: z = s * raw, so raw = z_oracle / s_oracle (exact; the half-resolution
+    pooling is linear). DA2: disparity d_aligned = a * d_rel + b, so d_rel = (1/z_oracle - b) / a and z = 1 / max(a' d_rel + b', floor)
+    (approximate: the stored depth is pooled after the non-linear inversion, and floored pixels cannot be inverted).
+    Returns {alignment: depth in m, or for DA2 'raw' the relative disparity}."""
+    out = {"oracle": z_oracle}
+    ro = _fit_row(rows, "oracle")
+    if ro is None or not np.isfinite(ro.fit_a):
+        return out
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if relative:
+            d = (1.0 / z_oracle - ro.fit_b) / ro.fit_a
+            out["raw"] = d
+        else:
+            d = z_oracle / ro.fit_a
+            out["raw"] = d
+        for a in LK_ALIGNS[2:]:
+            r = _fit_row(rows, a)
+            if r is None or not np.isfinite(r.fit_a):
+                continue
+            out[a] = 1.0 / np.maximum(r.fit_a * d + r.fit_b, DISP_FLOOR) if relative else d * r.fit_a
+    return out
+
+
+def build_examples(ex, frames, models, df):
     out = {}
+    T = df[df.control == 0]
+    T = T[T.frame.isin(_example_frames(ex))]
+    grp = {k: g for k, g in T.groupby(["frame", "model"])}
     for i in _example_frames(ex):
         e = {"seq": frames[i]["seq"], "pos": frames[i]["pos"], "rgb": _jpeg_uri(ex[f"{i}/rgb"])}
         gt = ex[f"{i}/gt"].astype(np.float32) / 100
@@ -107,11 +150,25 @@ def build_examples(ex, frames, models):
         e["gt"] = _jpeg_uri(_colorize(gt, *DEPTH_RANGE, "turbo", invalid=gt <= 0))
         for m in models:
             d = {}
-            for k in ("oracle", "sparse_lidar16", "sparse_random1", "raw"):
+            rows = grp.get((i, m))
+            for k in LK_ALIGNS:
                 if f"{i}/{m}/{k}" in ex.files:
                     d[k] = _jpeg_uri(_colorize(_decode_index(ex[f"{i}/{m}/{k}"], *ERROR_RANGE, nan), *ERROR_RANGE, "magma"))
+                if rows is not None:
+                    r = _fit_row(rows, k)
+                    if r is not None and np.isfinite(r.AbsRel):
+                        d.setdefault("abs", {})[k] = round(float(r.AbsRel), 3)
             if f"{i}/{m}/oracle_z" in ex.files:
-                d["pred"] = _jpeg_uri(_colorize(ex[f"{i}/{m}/oracle_z"].astype(np.float32) / 100, *DEPTH_RANGE, "turbo", invalid=gt <= 0))
+                zo = ex[f"{i}/{m}/oracle_z"].astype(np.float32) / 100
+                zo[zo <= 0] = np.nan
+                rel = m.startswith("da2")
+                for k, z in (aligned_depths(zo, rows, rel) if rows is not None else {"oracle": zo}).items():
+                    if k == "raw" and rel:
+                        v = z[np.isfinite(z) & (gt > 0)]
+                        lo, hi = (np.percentile(v, [2, 98]) if v.size else (0.0, 1.0))
+                        d["z_raw"] = _jpeg_uri(_colorize(z, lo, hi, "viridis", invalid=gt <= 0))
+                    else:
+                        d["z_" + k] = _jpeg_uri(_colorize(z, *DEPTH_RANGE, "turbo", invalid=gt <= 0))
             if f"{i}/{m}/conf" in ex.files:
                 d["conf"] = _jpeg_uri(_colorize(_decode_index(ex[f"{i}/{m}/conf"], *CONF_RANGE, nan), *CONF_RANGE, "viridis"))
             if d:
@@ -215,7 +272,7 @@ def build(data_dir: str, out_html: str, describe_csv: str | None = None) -> dict
         q6 = dict(rows=dict(cols=qcols, data=rows6), cloud=cloud)
 
     data = dict(pc=build_point_clouds(ex, frames, models, k_seq), q6=q6, n=len(df), cats=cats, c=cols, v=values, frames=frames,
-                hist=H, edges=np.load(f"{data_dir}/err_edges.npy").tolist(), cal=C, ex=build_examples(ex, frames, models),
+                hist=H, edges=np.load(f"{data_dir}/err_edges.npy").tolist(), cal=C, ex=build_examples(ex, frames, models, df),
                 seqLabel=SEQ_LABELS, modelLabel=MODEL_LABELS, hash=frames_hash(frames), nperseq=int(max(f["pos"] for f in frames) + 1))
     plotly_js = open(os.path.join(os.path.dirname(__import__("plotly").__file__), "package_data", "plotly.min.js")).read()
     html = (open(TEMPLATE, encoding="utf-8").read().replace("__PLOTLY__", plotly_js).replace("__DATA__", json.dumps(data, separators=(",", ":")))

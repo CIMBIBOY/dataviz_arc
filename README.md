@@ -80,7 +80,7 @@ Röviden, állítással kezdve. A számok a `data/` táblázataiból jönnek (`p
 
 ## 6. Megtekintés
 
-A `dashboard.html` önálló fájl (a Plotly-könyvtárat és az adatokat is tartalmazza, ~32 MB): böngészőben megnyitva internetkapcsolat és számítás nélkül működik. Fülek: Q1–Q6, alapstatisztikák (describe()), korlátok, szöveges válaszok; felül a szekvencia-, mérőszám-, illesztés- és modellválasztó, valamint a képkocka-csúszka. A Q3 pontdiagramján egy pontra kattintva a kapcsolt nézet megmutatja a bemenetet, a GT-t, a becslést, a hibatérképet, a konfidenciát és egy 3D pontfelhőt.
+A `dashboard.html` önálló fájl (a Plotly-könyvtárat és az adatokat is tartalmazza, ~32 MB): böngészőben megnyitva internetkapcsolat és számítás nélkül működik. Fülek: Q1–Q6, alapstatisztikák (describe()), korlátok, szöveges válaszok. Minden fülön az ábrák fölött vannak a saját választói (csak azt a fület változtatják). A lenti kapcsolt nézetnek saját felvétel-, képkocka- és illesztésválasztója van, és modellenként be-ki kapcsolható; a Q3/Q4 pontdiagramján egy pontra kattintva is odaugrik. Megmutatja a bemenetet, a GT-t, a modellek (nyers vagy illesztett) mélységét, a hibatérképet, a konfidenciát és egy 3D pontfelhőt.
 
 ## 7. Telepítés és reprodukálás
 
