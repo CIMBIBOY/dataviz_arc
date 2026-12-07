@@ -1,0 +1,46 @@
+{
+ "n_per_seq": 200,
+ "models": [
+  "da2_small",
+  "da2_large",
+  "moge2_small",
+  "moge2_large",
+  "mapanything_apache"
+ ],
+ "frame_load_s": 13.980841875076294,
+ "forward": {
+  "da2_small": {
+   "load_s": 22.367244243621826,
+   "forward_s": 4.476893901824951,
+   "ms_per_frame": 7.461489836374919,
+   "peak_gpu_mib": 452.548828125
+  },
+  "da2_large": {
+   "load_s": 5.657792329788208,
+   "forward_s": 22.742560863494873,
+   "ms_per_frame": 37.90426810582479,
+   "peak_gpu_mib": 2415.5185546875
+  },
+  "moge2_small": {
+   "load_s": 5.454267978668213,
+   "forward_s": 21.85871434211731,
+   "ms_per_frame": 36.43119057019552,
+   "peak_gpu_mib": 4248.08349609375
+  },
+  "moge2_large": {
+   "load_s": 5.149481773376465,
+   "forward_s": 33.71747946739197,
+   "ms_per_frame": 56.195799112319946,
+   "peak_gpu_mib": 6004.345703125
+  },
+  "mapanything_apache": {
+   "load_s": 54.56189036369324,
+   "forward_s": 24.95289373397827,
+   "ms_per_frame": 41.58815622329712,
+   "peak_gpu_mib": 8018.73291015625
+  }
+ },
+ "rows_s": 79.3445987701416,
+ "total_s": 311.82726073265076,
+ "rows": 35400
+}

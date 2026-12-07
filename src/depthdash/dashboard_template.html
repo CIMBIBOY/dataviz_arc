@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8">
+<title>Mélységbecslő modellek diagnosztikai műszerfala</title>
+<style>
+body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:0;color:#1d2330;background:#f6f7f9}
+header{background:#1d2a44;color:#fff;padding:10px 18px}
+header h1{font-size:18px;margin:0 0 3px}
+header div{font-size:12px;opacity:.85}
+#bar{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #d6dae1;padding:7px 14px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:13px}
+#bar label{display:flex;flex-direction:column;font-size:11px;color:#555}
+#bar select,#bar input{font-size:13px;padding:2px}
+nav{display:flex;flex-wrap:wrap;background:#e9ecf2;border-bottom:1px solid #c9cfda}
+nav button{border:0;background:none;padding:9px 14px;font-size:13px;cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{background:#fff;border-bottom-color:#2f6fed;font-weight:600}
+.tab{display:none;padding:12px 18px}
+.tab.on{display:block}
+.note{font-size:12.5px;color:#444;max-width:1100px;line-height:1.45;margin:4px 0 10px}
+.txt table{border-collapse:collapse;margin:8px 0}.txt td,.txt th{border:1px solid #bbb;padding:3px 8px;font-size:13px}.txt{max-width:1200px;font-size:14px;line-height:1.45}
+.lim{font-size:12px;color:#7a3b00;background:#fff4e5;border-left:3px solid #e69a3a;padding:5px 8px;margin:6px 0;max-width:1100px}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+.plot{background:#fff;border:1px solid #dde1e8;border-radius:4px}
+table.st,table.val{border-collapse:collapse;font-size:12px;background:#fff}
+table.st th,table.st td,table.val th,table.val td{border:1px solid #d6dae1;padding:3px 7px;text-align:right}
+table.st td:first-child,table.val td:first-child,table.st th:first-child{text-align:left}
+th{background:#eef1f6}
+#linked{margin:10px 18px 24px;background:#fff;border:1px solid #c9cfda;border-radius:4px;padding:8px 10px}
+#linked h3{margin:0 0 6px;font-size:14px}
+#imgs{display:flex;flex-wrap:wrap;gap:8px}
+#imgs figure{margin:0;font-size:11px;text-align:center}
+#imgs img{width:224px;image-rendering:auto;border:1px solid #bbb;display:block}
+.small{font-size:11.5px;color:#555}
+.claim{font-size:13.5px;color:#0d2c5e;background:#e8f0fe;border-left:3px solid #2f6fed;padding:5px 8px;margin:6px 0 10px;max-width:1100px}
+</style></head><body>
+<header><div style="font-size:12px;opacity:.9;margin-bottom:3px">Czimber Márk – D1CU0N – Adatelemzés és adatvizualizáció mérnököknek – Házi feladat (BME VIK, 2026)</div><h1>Mélységbecslő modellek összehasonlítása: mennyit számít, hogyan értékelem őket?</h1>
+<div>Öt modell becsli egy kép minden pixelére, milyen messze van a kamerától. Három felvételen nézem meg, mennyit tévednek: két szintetikus (TartanGround Ruins és Supermarket) és egy valós (CitrusFarm).<br>
+<b>Hogyan használd:</b> fent válaszd ki a felvételt (szekvenciát) és a modellt; minden fül egy kérdésre válaszol. Egy fülön felül az áll, mit mutat az ábra, alatta kékkel, mit állítok, sárgával a korlát. Lent a „kapcsolt nézet” egy képkockát mutat képként és 3D pontfelhőként (point cloud); a csúszkával lapozhatsz.</div></header>
+<div id="bar">
+<label>Szekvencia (felvétel)<select id="selSeq"></select></label>
+<label>Mérőszám<select id="selMetric"><option value="AbsRel">AbsRel – relatív hiba (kisebb a jobb)</option><option value="delta1">δ1 – jó pixelek aránya (nagyobb a jobb)</option><option value="plane_dev_m">Sík-eltérés [m] (kisebb a jobb)</option></select></label>
+<label>Illesztés („alignment”, Q2, Q3)<select id="selAlign"></select></label>
+<label>DA2 illesztés módja<select id="selOVar"><option value="affine_ls">skála + eltolás</option><option value="scale_only">csak skála</option><option value="huber">skála + eltolás, robusztus (Huber)</option></select></label>
+<label>Modell (Q3, kapcsolt nézet)<select id="selModel"></select></label>
+<label>Képkocka: <span id="posTxt"></span><input id="selPos" type="range" min="0" max="199" value="0" style="width:170px"></label>
+</div>
+<nav id="nav"></nav>
+
+<div class="tab" id="t1"><h2>Q1. Megváltozik-e a modellek sorrendje, ha másképp illesztem őket?</h2>
+<div class="note"><b>Mit mutat az ábra:</b> balra minden modell helyezése (1 = legjobb) illesztésenként; jobbra, mennyire egyezik két illesztés sorrendje (1 = teljesen, −1 = fordított).</div>
+<div class="claim"><b>Mit állítok:</b> az illesztéstől függ, ki a legjobb. A Ruins-on nyers kimenettel a MapAnything sokkal rosszabb a MoGe-2-large-nál (0,52 vs 0,24), „oracle” illesztés után a kettő egyforma (0,169 vs 0,171).</div>
+<div class="row"><div id="q1_bump" class="plot" style="width:780px;height:420px"></div><div id="q1_tau" class="plot" style="width:520px;height:420px"></div></div>
+<div id="q1_tab" style="margin:10px 0"></div>
+<div id="q1_heat" class="plot" style="width:1300px;height:340px"></div>
+<div class="lim"><b>Korlát:</b> csak 3–5 modellt rangsorolok, ezért az egyezést mérő szám (Kendall-τ) csak durva jelzés.</div></div>
+
+<div class="tab" id="t2"><h2>Q2. Szintetikus és valós adaton ugyanaz a legjobb modell?</h2>
+<div class="note"><b>Mit mutat az ábra:</b> képkockánkénti hiba modellenként, a három felvétel külön színnel (doboz = a képkockák középső fele). Alatta a sorrend szintetikus és valós adaton.</div>
+<div class="claim"><b>Mit állítok:</b> nem ugyanaz. A szintetikus TartanGround-on a MapAnything a legjobb (AbsRel 0,122), a valós CitrusFarmon a DA2-large (0,205).</div>
+<div id="q2_box" class="plot" style="width:1300px;height:440px"></div>
+<div id="q2_tab" style="margin:10px 0"></div>
+<div id="q2_lead" class="note"></div>
+<div class="lim"><b>Korlát:</b> a CitrusFarm „valódi” mélysége sztereó kamerából becsült („pseudo-GT”), ezért ott a kis különbségeket nem tekintem valódinak.</div></div>
+
+<div class="tab" id="t3"><h2>Q3. Hol hibáznak a modellek?</h2>
+<div class="note"><b>Mit mutat az ábra:</b> balra a hiba távolság szerint; középen a kép 3×3 részén; jobbra hány pixel hibája kisebb egy adott értéknél; lent minden képkocka egy pont. Kattints egy pontra: lent megjelenik a kép és a 3D pontfelhő.</div>
+<div class="claim"><b>Mit állítok:</b> a DA2 a távoli részeken hibázik sokat (Ruins, DA2-small: 0–2 m-en 0,10, 20–40 m-en 0,99), a többi modell hibája egyenletesebb.</div>
+<div class="row"><div id="q3_band" class="plot" style="width:640px;height:380px"></div><div id="q3_reg" class="plot" style="width:420px;height:380px"></div><div id="q3_cdf" class="plot" style="width:640px;height:380px"></div></div>
+<div id="q3_sc" class="plot" style="width:1300px;height:420px;margin-top:10px"></div>
+<div class="lim"><b>Korlát:</b> csak az érvényes GT-pixeleket számolom; ahol kevés van, ott nincs érték.</div></div>
+
+<div class="tab" id="t4"><h2>Q4. Jelzi-e a modell magabiztossága („confidence”), hol téved?</h2>
+<div class="note"><b>Mit mutat az ábra:</b> a pixeleket magabiztosság szerint 10 egyenlő csoportra osztom, és csoportonként megnézem az átlagos hibát (balra); jobbra képkockánként ugyanez. Csak a MapAnything ad „confidence”-t.</div>
+<div class="claim"><b>Mit állítok:</b> részben. A legkevésbé magabiztos pixeleken a hiba kb. kétszer akkora (0,25), mint a legmagabiztosabbakon (0,12), de a magabiztos pixelek között már nem tesz különbséget.</div>
+<div class="row"><div id="q4_cal" class="plot" style="width:640px;height:400px"></div><div id="q4_sc" class="plot" style="width:640px;height:400px"></div></div>
+<div id="q4_tab" style="margin:10px 0"></div>
+<div class="lim"><b>Korlát:</b> a „confidence” nem valószínűség, és jelenetenként más a skálája; csak egy modellre tudtam megnézni.</div></div>
+
+<div class="tab" id="t5"><h2>Q5. Elég-e néhány szenzorpont az illesztéshez?</h2>
+<div class="note"><b>Mit mutat az ábra:</b> a hiba, ha az illesztést csak szimulált szenzorpontokból számolom (véletlen 10 % és 1 %, LiDAR-szerű, ToF-szerű). Pontozott vonal (kontroll): ugyanannyi pont, de egy másik képkockáról.</div>
+<div class="claim"><b>Mit állítok:</b> a pontok 1 %-a is elég (MapAnything medián 0,121 → 0,123). A nagyon kevés pontot adó ToF-szerű szenzor a DA2-t rontja (DA2-small 0,159 → 0,205). Más képkocka pontjaival a hiba kb. 2–3-szoros.</div>
+<div class="row"><div id="q5_line" class="plot" style="width:760px;height:420px"></div><div id="q5_delta" class="plot" style="width:520px;height:420px"></div></div>
+<div id="q5_box" class="plot" style="width:1300px;height:440px;margin-top:10px"></div>
+<div id="q5_tab" style="margin:10px 0"></div>
+<div id="q5_note" class="note"></div>
+<div id="q5_tab2" style="margin:10px 0"></div>
+<div class="lim"><b>Korlát:</b> a szenzorok szimuláltak (a GT-ből, zajjal); a ToF-szerű szenzor kb. 24 pontot ad, ott egy-két rossz pont is sokat ront.</div></div>
+
+<div class="tab" id="t6"><h2>Q6. Jobb lesz-e, ha a MapAnything több képet kap egyszerre?</h2>
+<div class="note" id="q6_intro"><b>Mit mutat az ábra:</b> a MapAnything 1, 2, 4 vagy 8 egymást követő képet kap, a kamerapózokkal vagy nélkülük (<b>póz = a kamera pozíciója és iránya</b>). Balra az első kép hibája, középen a 3D térkép hibája méterben, jobbra a futásidő és a memória. Lent egy 8 képből épített 3D pontfelhő.</div>
+<div class="claim"><b>Mit állítok:</b> az első kép mélysége nem lesz jobb 8 képtől, a futásidő viszont kb. 4-szeres (0,07 s → 0,27 s). A 3D térkép csak a Supermarketen és csak pózokkal lesz kimutathatóan pontosabb (kb. 5 cm-rel).</div>
+<div class="row"><div id="q6_acc" class="plot" style="width:430px;height:400px"></div><div id="q6_map" class="plot" style="width:430px;height:400px"></div><div id="q6_cost" class="plot" style="width:430px;height:400px"></div></div>
+<div id="q6_tab" style="margin:10px 0"></div><div id="q6_txt" class="note"></div>
+<div id="q6_3dnote" class="note"></div>
+<div id="q6_3d" class="plot" style="width:1300px;height:620px;margin-top:10px"></div>
+<div class="lim" id="q6_lim"><b>Korlát:</b> csak a két TartanGround felvételen mértem (a CitrusFarmhoz nincs pontos póz), felvételenként 10 ablakon; a pózok pontosak, ezért ez a legjobb eset.</div></div>
+
+<div class="tab" id="t7"><h2>Alapstatisztikák (describe())</h2>
+<div class="note"><b>Mit mutat a táblázat:</b> az oszlopok alapstatisztikáit. Egy sor = egy képkocka × modell × illesztés × szenzor. __NSTAT__ soron számoltam (az összes __NALL__ sorból a DA2 ismétlődő sorait kihagytam). NA = az érték ott nem értelmezhető (pl. DA2 nyers kimenet, nincs „confidence”).</div>
+__STATS__
+<br>__CATS__
+</div>
+
+<div class="tab" id="t8"><h2>Korlátok</h2>
+<ul class="note">
+<li>A CitrusFarm „valódi” mélysége sztereó kamerából becsült („pseudo-GT”): a közeli modelleket nem tudom vele megbízhatóan sorba rakni.</li>
+<li>Felvételenként csak 200 képkocka (lista hash-e: <span id="hash"></span>) és csak 3 felvétel – az eredmények erre a mintára igazak, nem általános rangsorok.</li>
+<li>Az „oracle” illesztés a teljes GT-t használja, ezért a legjobb esetet mutatja; egy robot ezt nem tudná megcsinálni.</li>
+<li>A szenzorok (LiDAR-szerű, ToF-szerű) szimuláltak, nem valódi mérések.</li>
+<li>A CitrusFarm közölt számaihoz egy égbolt-maszkot is használtam, ami nincs a csomagban; nélküle az újraszámolt számok eltérhetnek. A sík-eltérés oszlop újraszámolva szintén eltérhet (más véletlen mintavétel).</li>
+<li>Q6 csak a TartanGround felvételeken készült; az idő és a memória a mérő GPU-n érvényes. A 7. (bónusz) kérdést nem csináltam meg.</li>
+</ul></div>
+
+<div class="tab" id="t9"><h2>Módszer és válaszok szövegesen</h2>
+<div class="note">A számokat a program a táblázatokból írja be; ugyanezek a számok a többi fülön is látszanak.</div>
+<div class="txt">__TEXT__</div></div>
+
+<div id="linked"><h3>Kapcsolt nézet: <span id="lkTitle">kattints egy pontra a Q3 alsó ábráján, vagy mozgasd a képkocka-csúszkát</span></h3>
+<div class="small">Hibatérkép: <select id="lkMap"><option value="oracle">„oracle” illesztés</option><option value="sparse_lidar16">LiDAR-szerű pontokra illesztve</option><option value="sparse_random1">véletlen 1 % pontra illesztve</option><option value="raw">nyers kimenet</option></select>
+ · mélység: 0–20 m; hiba: 0–0,5 (szürke = nincs GT)</div>
+<div id="imgs"></div>
+<div class="note">3D pontfelhő (point cloud) a kiválasztott képkockára: valódi színek = GT, narancs = a kiválasztott modell. Egérrel forgatható; a jelmagyarázatra kattintva a rétegek ki-be kapcsolhatók. A felvétel a fenti „Szekvencia” választóval váltható.</div>
+<div id="pc3d" class="plot" style="width:1300px;height:600px"></div></div>
+
+<script>__PLOTLY__</script>
+<script>
+const D = __DATA__;
+const K = D.cats, C = D.c, V = D.v, N = D.n;
+const ML = m => D.modelLabel[m] || m, SL = s => D.seqLabel[s] || s;
+const MODELS = K.model;
+const ALIGN = [{id:'raw',label:'nyers (nincs illesztés)'},{id:'oracle',label:'„oracle” (teljes GT)'},{id:'clean',label:'szenzor: minden GT-pont'},{id:'random10',label:'szenzor: véletlen 10 %'},
+ {id:'random1',label:'szenzor: véletlen 1 %'},{id:'lidar16',label:'szenzor: LiDAR-szerű'},{id:'tof8',label:'szenzor: ToF-szerű'}];
+const ALIGN_Q1 = ALIGN.slice(0,2).concat([{id:'oracle_scale',label:'„oracle”, DA2 csak skála'},{id:'oracle_huber',label:'„oracle”, DA2 robusztus'}], ALIGN.slice(2));
+const COND = ['clean','random10','random1','lidar16','tof8'];
+const CONDL = {clean:'minden GT-pont',random10:'véletlen 10 %',random1:'véletlen 1 %',lidar16:'LiDAR-szerű',tof8:'ToF-szerű'};
+const BANDS = ['absrel_0_2m','absrel_2_5m','absrel_5_10m','absrel_10_20m','absrel_20_40m'], BANDL = ['0–2 m','2–5 m','5–10 m','10–20 m','20–40 m'];
+const COL = ['#2f6fed','#16a085','#e67e22','#c0392b','#8e44ad'];
+const $ = id => document.getElementById(id);
+const isRel = m => m.startsWith('da2');
+const st = {seq:'all', metric:'AbsRel', align:'oracle', ovar:'affine_ls', model:MODELS[MODELS.length-1], pos:0};
+const lowerBetter = () => st.metric !== 'delta1';
+const mlabel = () => ({AbsRel:'AbsRel',delta1:'δ1',plane_dev_m:'Sík-eltérés [m]'})[st.metric];
+
+function seqSet(){ return st.seq==='all' ? K.seq.slice() : [st.seq]; }
+function match(i, aid){
+  const fam = K.family[C.family[i]], v = K.variant[C.variant[i]], cond = K.condition[C.condition[i]];
+  if (aid==='raw') return fam==='none';
+  if (aid==='oracle') return fam==='oracle' && (v===st.ovar || v==='median_scale');
+  if (aid==='oracle_scale') return fam==='oracle' && (v==='scale_only' || v==='median_scale');
+  if (aid==='oracle_huber') return fam==='oracle' && (v==='huber' || v==='median_scale');
+  let ctrl = 0, a = aid;
+  if (a.startsWith('ctrl_')) { ctrl = 1; a = a.slice(5); }
+  return fam==='sparse' && cond===a && C.control[i]===ctrl;
+}
+// per-frame values of (model, align, seqs, column)
+function vals(model, aid, seqs, col){
+  const mi = K.model.indexOf(model), ss = seqs.map(s=>K.seq.indexOf(s)), out = [];
+  for (let i=0;i<N;i++){
+    if (C.model[i]!==mi || !ss.includes(C.seq[i]) || !match(i,aid)) continue;
+    const x = V[col][i]; if (x!==null) out.push(x);
+  }
+  return out;
+}
+const mean = a => a.length ? a.reduce((p,c)=>p+c,0)/a.length : null;
+const sd = a => { if (a.length<2) return null; const m=mean(a); return Math.sqrt(a.reduce((p,c)=>p+(c-m)*(c-m),0)/(a.length-1)); };
+const se = a => a.length>1 ? sd(a)/Math.sqrt(a.length) : null;
+const f3 = x => x===null||x===undefined ? 'NA' : x.toFixed(3);
+function ranks(vec){ // vec: model->value|null ; returns model->rank (1 best) among non-null
+  const ms = Object.keys(vec).filter(m=>vec[m]!==null);
+  ms.sort((a,b)=> lowerBetter() ? vec[a]-vec[b] : vec[b]-vec[a]);
+  const r = {}; ms.forEach((m,i)=>r[m]=i+1); return r;
+}
+function kendall(r1, r2){
+  const ms = Object.keys(r1).filter(m=>m in r2); let c=0,d=0;
+  for (let i=0;i<ms.length;i++) for (let j=i+1;j<ms.length;j++){
+    const s = (r1[ms[i]]-r1[ms[j]])*(r2[ms[i]]-r2[ms[j]]); if (s>0) c++; else if (s<0) d++;
+  }
+  return (c+d) ? (c-d)/(c+d) : null;
+}
+const LAY = (t,extra={}) => Object.assign({title:{text:t,font:{size:13}},margin:{l:55,r:15,t:40,b:50},legend:{font:{size:11}}}, extra);
+
+function q1(){
+  const seqs = seqSet(), M = {}, R = {};
+  MODELS.forEach(m => { M[m] = {}; ALIGN_Q1.forEach(a => { const v = vals(m,a.id,seqs,st.metric); M[m][a.id] = {mean:mean(v), se:se(v), n:v.length}; }); });
+  ALIGN_Q1.forEach(a => { const vec = {}; MODELS.forEach(m => vec[m] = M[m][a.id].mean); R[a.id] = ranks(vec); });
+  const traces = MODELS.map((m,k) => ({x:ALIGN_Q1.map(a=>a.label), y:ALIGN_Q1.map(a=>R[a.id][m]===undefined?null:R[a.id][m]), mode:'lines+markers', name:ML(m), line:{color:COL[k%5],width:3}, marker:{size:9},
+    text:ALIGN_Q1.map(a=>mlabel()+': '+f3(M[m][a.id].mean)), hovertemplate:'%{x}<br>rang %{y}<br>%{text}<extra>'+ML(m)+'</extra>'}));
+  Plotly.react('q1_bump', traces, LAY('Helyezés illesztésenként ('+mlabel()+')', {yaxis:{autorange:'reversed',dtick:1,title:'helyezés (1 = legjobb)'},xaxis:{tickangle:-20},margin:{l:55,r:15,t:40,b:110}}));
+  const T = ALIGN_Q1.map(a => ALIGN_Q1.map(b => kendall(R[a.id], R[b.id])));
+  Plotly.react('q1_tau', [{z:T, x:ALIGN_Q1.map(a=>a.id), y:ALIGN_Q1.map(a=>a.id), type:'heatmap', zmin:-1, zmax:1, colorscale:'RdBu', text:T.map(r=>r.map(f3)), texttemplate:'%{text}', hovertemplate:'%{y} vs %{x}: τ=%{z:.2f}<extra></extra>'}],
+    LAY('Mennyire egyezik két sorrend (Kendall-τ)', {margin:{l:80,r:15,t:40,b:70}}));
+  let h = '<table class="val"><tr><th>'+mlabel()+': átlag ± hibahatár (SE), (képkockák száma)</th>'+ALIGN_Q1.map(a=>'<th>'+a.label+'</th>').join('')+'</tr>';
+  MODELS.forEach(m => { h += '<tr><td>'+ML(m)+'</td>'+ALIGN_Q1.map(a=>{const x=M[m][a.id]; return '<td>'+(x.mean===null?'NA':f3(x.mean)+' ± '+f3(x.se)+' ('+x.n+')')+'</td>';}).join('')+'</tr>'; });
+  $('q1_tab').innerHTML = h + '</table>';
+  // heatmap: all variants
+  const COMBOS = [['nyers','none','raw',null],['oracle: skála+eltolás','oracle','affine_ls',null],['oracle: csak skála','oracle','scale_only',null],['oracle: robusztus','oracle','huber',null],['oracle: medián skála','oracle','median_scale',null]]
+    .concat(COND.map(c=>['szenzor: '+CONDL[c],'sparse',null,c]));
+  const Z = MODELS.map(m => COMBOS.map(cb => {
+    const mi = K.model.indexOf(m), ss = seqs.map(s=>K.seq.indexOf(s)), out=[];
+    for (let i=0;i<N;i++){ if (C.model[i]!==mi||!ss.includes(C.seq[i])||C.control[i]!==0) continue;
+      if (K.family[C.family[i]]!==cb[1]) continue; if (cb[2] && K.variant[C.variant[i]]!==cb[2]) continue; if (cb[3] && K.condition[C.condition[i]]!==cb[3]) continue;
+      const x=V[st.metric][i]; if (x!==null) out.push(x); }
+    return mean(out); }));
+  Plotly.react('q1_heat', [{z:Z, x:COMBOS.map(c=>c[0]), y:MODELS.map(ML), type:'heatmap', colorscale:lowerBetter()?'YlOrRd':'YlGn', text:Z.map(r=>r.map(f3)), texttemplate:'%{text}', hovertemplate:'%{y}, %{x}: %{z:.3f}<extra></extra>'}],
+    LAY('Minden modell, minden illesztés ('+mlabel()+'; üres = ennél a modellnél nincs ilyen)', {margin:{l:110,r:15,t:40,b:90}}));
+}
+
+function q2(){
+  const A = st.align==='raw'?'raw':st.align;
+  const traces = K.seq.map((s,k) => { const x=[],y=[]; MODELS.forEach(m => vals(m,A,[s],st.metric).forEach(v=>{x.push(ML(m));y.push(v);}));
+    return {type:'box', x, y, name:SL(s), boxpoints:false, marker:{color:COL[k]}}; });
+  Plotly.react('q2_box', traces, LAY(mlabel()+' képkockánként, '+ALIGN.find(a=>a.id===A).label, {boxmode:'group', yaxis:{title:mlabel()}}));
+  const tg = ['tg_ruins','tg_supermarket'], cf = ['citrus'], vt = {}, vc = {};
+  MODELS.forEach(m => { vt[m] = mean(vals(m,A,tg,st.metric)); vc[m] = mean(vals(m,A,cf,st.metric)); });
+  const rt = ranks(vt), rc = ranks(vc), tau = kendall(rt, rc);
+  let h = '<table class="val"><tr><th>Modell</th><th>TartanGround '+mlabel()+'</th><th>rang</th><th>CitrusFarm '+mlabel()+'</th><th>rang</th></tr>';
+  MODELS.forEach(m => h += '<tr><td>'+ML(m)+'</td><td>'+f3(vt[m])+'</td><td>'+((rt[m]===undefined?'NA':rt[m]))+'</td><td>'+f3(vc[m])+'</td><td>'+((rc[m]===undefined?'NA':rc[m]))+'</td></tr>');
+  $('q2_tab').innerHTML = h + '</table><div class="small">A két sorrend egyezése (Kendall-τ; 1 = azonos, 0 = semmi köze): <b>'+f3(tau)+'</b>.</div>';
+}
+
+function q3(){
+  const seqs = seqSet(), A = st.align;
+  const bt = MODELS.map((m,k) => ({x:BANDL, y:BANDS.map(b=>mean(vals(m,A,seqs,b))), mode:'lines+markers', name:ML(m), line:{color:COL[k%5],width:3}}));
+  Plotly.react('q3_band', bt, LAY('Hiba távolság szerint', {xaxis:{title:'távolság a kamerától'}, yaxis:{title:'AbsRel'}}));
+  const Z = [0,1,2].map(r=>[0,1,2].map(c=>mean(vals(st.model,A,seqs,'absrel_r'+r+c))));
+  Plotly.react('q3_reg', [{z:Z, type:'heatmap', colorscale:'YlOrRd', text:Z.map(r=>r.map(f3)), texttemplate:'%{text}', zmin:0, hovertemplate:'sor %{y}, oszlop %{x}: %{z:.3f}<extra></extra>'}],
+    LAY('Hiba a kép 9 részén: '+ML(st.model), {yaxis:{autorange:'reversed',tickvals:[0,1,2],ticktext:['felső','közép','alsó']}, xaxis:{tickvals:[0,1,2],ticktext:['bal','közép','jobb']}}));
+  // CDF of pixel AbsRel from pooled histograms
+  const ct = MODELS.map((m,k) => { const tot = new Array(D.edges.length+1).fill(0);
+    D.hist.forEach(h => { if (h.model!==m || !seqs.includes(h.seq)) return;
+      const ok = A==='raw' ? h.family==='none' : A==='oracle' ? (h.family==='oracle' && (h.variant===st.ovar||h.variant==='median_scale') && h.control===0)
+        : (h.family==='sparse' && h.condition===A.replace('ctrl_','') && h.control===(A.startsWith('ctrl_')?1:0));
+      if (ok) h.counts.forEach((c,i)=>tot[i]+=c); });
+    const s = tot.reduce((p,c)=>p+c,0); if (!s) return {x:[],y:[],name:ML(m)}; let c=0; const y = tot.slice(0,D.edges.length).map(v=>(c+=v)/s);
+    return {x:D.edges.slice(1), y:y.slice(1), mode:'lines', name:ML(m), line:{color:COL[k%5],width:2.5}}; });
+  Plotly.react('q3_cdf', ct, LAY('A pixelek hány része hibázik ennél kevesebbet', {xaxis:{type:'log',title:'pixel hibája (AbsRel)',range:[Math.log10(0.005),Math.log10(5)]}, yaxis:{title:'pixelek aránya',range:[0,1]}}));
+  const exf = new Set(Object.keys(D.ex).map(Number));
+  const st3 = MODELS.map((m,k) => { const mi=K.model.indexOf(m), ss=seqs.map(s=>K.seq.indexOf(s)), x=[],y=[],cd=[],sz=[];
+    for (let i=0;i<N;i++){ if (C.model[i]!==mi||!ss.includes(C.seq[i])||!match(i,A)) continue; const yv=V[st.metric][i], xv=V.gt_median_depth_m[i]; if (yv===null||xv===null) continue;
+      x.push(xv); y.push(yv); cd.push([C.frame[i], m]); sz.push(exf.has(C.frame[i])?11:5); }
+    return {x,y,customdata:cd, mode:'markers', name:ML(m), marker:{color:COL[k%5], size:sz, opacity:.75}, hovertemplate:'jelenet mélysége %{x:.2f} m<br>%{y:.3f}<extra>'+ML(m)+'</extra>'}; });
+  Plotly.react('q3_sc', st3, LAY('Minden pont egy képkocka (kattints rá!)', {xaxis:{title:'a jelenet tipikus mélysége (medián) [m]'}, yaxis:{title:mlabel()}}));
+  const gd = $('q3_sc'); if (!gd._bound){ gd._bound = true; gd.on('plotly_click', ev => { const p = ev.points[0].customdata; showFrame(p[0], p[1]); }); }
+}
+
+function q4(){
+  const cal = D.cal.filter(c=>c.model==='mapanything_apache' && (st.seq==='all'||c.seq===st.seq));
+  const tr = cal.map((c,k)=>({x:c.conf, y:c.err, mode:'lines+markers', name:SL(c.seq).split(' (')[0], line:{color:COL[k%5]}}));
+  Plotly.react('q4_cal', tr, LAY('MapAnything: hiba a magabiztosság szerint', {xaxis:{title:'„confidence” (csoportátlag)'}, yaxis:{title:'AbsRel'}}));
+  const mi = K.model.indexOf('mapanything_apache'), x=[],y=[],cd=[], ss=seqSet().map(s=>K.seq.indexOf(s));
+  for (let i=0;i<N;i++){ if (C.model[i]!==mi||!ss.includes(C.seq[i])||!match(i,'oracle')) continue; const a=V.mean_conf[i], b=V.AbsRel[i]; if (a===null||b===null) continue; x.push(a); y.push(b); cd.push([C.frame[i],'mapanything_apache']); }
+  const rk = a => { const o=a.map((v,i)=>[v,i]).sort((p,q)=>p[0]-q[0]), r=new Array(a.length); o.forEach((p,j)=>r[p[1]]=j); return r; };
+  const rx=rk(x), ry=rk(y), n=x.length, mx=(n-1)/2; let num=0,dx=0,dy=0; for (let i=0;i<n;i++){ num+=(rx[i]-mx)*(ry[i]-mx); dx+=(rx[i]-mx)**2; dy+=(ry[i]-mx)**2; }
+  const rho = n>2 ? num/Math.sqrt(dx*dy) : null;
+  Plotly.react('q4_sc', [{x,y,customdata:cd,mode:'markers',marker:{color:COL[0],size:6,opacity:.7}, name:'képkocka'}], LAY('Képkockánként (rangkorreláció ρ = '+f3(rho)+')', {xaxis:{title:'átlagos „confidence”'}, yaxis:{title:'AbsRel'}}));
+  let h = '<table class="val"><tr><th>Modell</th><th>sorok aránya „confidence” nélkül</th></tr>';
+  MODELS.forEach(m => { const mi2=K.model.indexOf(m); let t=0,na=0; for (let i=0;i<N;i++){ if (C.model[i]!==mi2) continue; t++; if (V.mean_conf[i]===null) na++; } h += '<tr><td>'+ML(m)+'</td><td>'+f3(na/t)+'</td></tr>'; });
+  $('q4_tab').innerHTML = h + '</table>';
+  const gd = $('q4_sc'); if (!gd._bound){ gd._bound = true; gd.on('plotly_click', ev => { const p = ev.points[0].customdata; showFrame(p[0], p[1]); }); }
+}
+
+function q5(){
+  const seqs = seqSet(), tr = [];
+  MODELS.forEach((m,k) => {
+    tr.push({x:COND.map(c=>CONDL[c]), y:COND.map(c=>mean(vals(m,c,seqs,st.metric))), mode:'lines+markers', name:ML(m), line:{color:COL[k%5],width:3}});
+    tr.push({x:COND.slice(1).map(c=>CONDL[c]), y:COND.slice(1).map(c=>mean(vals(m,'ctrl_'+c,seqs,st.metric))), mode:'lines+markers', name:ML(m)+' (kontroll)', line:{color:COL[k%5],dash:'dot',width:1.5}, marker:{symbol:'x',size:7}, showlegend:false});
+  });
+  Plotly.react('q5_line', tr, LAY(mlabel()+' szenzoronként (pontozott = kontroll, másik képkocka pontjai)', {yaxis:{title:mlabel()}, xaxis:{tickangle:-15}, margin:{l:55,r:15,t:40,b:90}}));
+  const dt = MODELS.map((m,k) => { const b = mean(vals(m,'clean',seqs,st.metric)); return {x:COND.slice(1).map(c=>CONDL[c]), y:COND.slice(1).map(c=>{const v=mean(vals(m,c,seqs,st.metric)); return (v===null||b===null)?null:v-b;}), type:'bar', name:ML(m), marker:{color:COL[k%5]}}; });
+  Plotly.react('q5_delta', dt, LAY('Változás a „minden GT-pont” esethez képest', {barmode:'group', yaxis:{title:'változás ('+mlabel()+')'}}));
+  let h = '<table class="val"><tr><th>Szenzor</th><th>a pixelek hányad része kap pontot</th><th>pontok száma (átlag)</th></tr>';
+  COND.forEach(c => { const d=[],n=[]; const ss=seqs.map(s=>K.seq.indexOf(s)); for (let i=0;i<N;i++){ if (!ss.includes(C.seq[i])||K.family[C.family[i]]!=='sparse'||K.condition[C.condition[i]]!==c||C.control[i]!==0) continue; if (V.density[i]!==null) d.push(V.density[i]); if (V.n_fit[i]!==null) n.push(V.n_fit[i]); }
+    h += '<tr><td>'+CONDL[c]+'</td><td>'+(d.length?mean(d).toExponential(2):'NA')+'</td><td>'+(n.length?mean(n).toFixed(0):'NA')+'</td></tr>'; });
+  $('q5_tab').innerHTML = h + '</table>';
+}
+
+function frameInfo(f){ return D.frames[f]; }
+function pc3d(i, model){
+  const P = D.pc.f[String(i)]; if (!P || !$('pc3d')) return;
+  const k = D.pc.K[P.seq], s = D.pc.stride, tr = [];
+  const build = (depth, name, color) => {
+    const x = [], y = [], z = [], c = [];
+    for (let j = 0; j < P.h; j++) for (let q = 0; q < P.w; q++) {
+      const d = depth[j*P.w+q]/100; if (!(d > 0)) continue;
+      const u = q*s + s/2, v = j*s + s/2;
+      x.push((u-k[2])/k[0]*d); y.push(d); z.push(-(v-k[3])/k[1]*d);
+      if (color === 'rgb') { const r = P.rgb[j*P.w+q]; c.push('rgb('+(r>>16)+','+((r>>8)&255)+','+(r&255)+')'); }
+    }
+    return {type:'scatter3d', mode:'markers', x:x, y:y, z:z, name:name, marker:{size:3, color: color==='rgb'?c:color, opacity:0.9}};
+  };
+  tr.push(build(P.gt, 'valódi (GT)', 'rgb'));
+  if (P.m[model]) tr.push(build(P.m[model], ML(model)+' becslése', '#e8590c'));
+  Plotly.react('pc3d', tr, LAY('3D pontfelhő: '+SL(P.seq).split(' (')[0]+', képkocka #'+P.pos+' [m]', {legend:{itemsizing:'constant', font:{size:14}}, scene:{aspectmode:'data', xaxis:{title:'oldalra [m]'}, yaxis:{title:'előre [m]'}, zaxis:{title:'fel [m]'}}, margin:{l:0,r:0,t:40,b:0}}));
+}
+function showFrame(f, model){
+  const fr = frameInfo(f), seq = fr.seq; model = model || st.model;
+  const exs = Object.keys(D.ex).map(Number).filter(i=>D.ex[i].seq===seq).sort((a,b)=>D.ex[a].pos-D.ex[b].pos);
+  if (!exs.length){ $('lkTitle').textContent = 'ehhez a felvételhez nincs elmentett kép'; return; }
+  let best = exs[0]; exs.forEach(i => { if (Math.abs(D.ex[i].pos-fr.pos) < Math.abs(D.ex[best].pos-fr.pos)) best = i; });
+  const e = D.ex[best], mp = $('lkMap').value, me = e[model] || {};
+  const row = (() => { const mi=K.model.indexOf(model); for (let i=0;i<N;i++) if (C.frame[i]===best && C.model[i]===mi && match(i,st.align)) return i; return -1; })();
+  $('lkTitle').textContent = SL(seq).split(' (')[0]+', képkocka #'+e.pos+(best!==f?' (a legközelebbi elmentett a #'+fr.pos+' helyett)':'')+', '+ML(model)+(row>=0?'  |  '+mlabel()+' = '+f3(V[st.metric][row]):'');
+  const fig = (u,t) => u ? '<figure><img src="'+u+'"><figcaption>'+t+'</figcaption></figure>' : '<figure><div style="width:224px;height:168px;border:1px solid #bbb;display:flex;align-items:center;justify-content:center;color:#888">NA</div><figcaption>'+t+' (nincs)</figcaption></figure>';
+  pc3d(best, model);
+  $('imgs').innerHTML = fig(e.rgb,'kép')+fig(e.gt,'valódi mélység (GT)')+fig(me.pred,'becsült mélység')+fig(me[mp],'hibatérkép')+fig(me.conf,'„confidence” (csak MapAnything)');
+}
+
+
+function valsByFrame(model, aid, seqs, col){
+  const mi = K.model.indexOf(model), ss = seqs.map(s=>K.seq.indexOf(s)), out = new Map();
+  for (let i=0;i<N;i++){ if (C.model[i]!==mi || !ss.includes(C.seq[i]) || !match(i,aid)) continue; const x=V[col][i]; if (x!==null) out.set(C.frame[i], x); }
+  return out;
+}
+function q2b(){   // generated wording: best mean per sequence and which models are tied (paired frame differences < 2 SE)
+  const A = st.align, lines = [];
+  K.seq.forEach(s => {
+    const by = {}; MODELS.forEach(m => by[m] = valsByFrame(m,A,[s],st.metric));
+    const ms = MODELS.filter(m => by[m].size>0); if (!ms.length) return;
+    const mm = {}; ms.forEach(m => mm[m] = mean([...by[m].values()]));
+    const best = ms.slice().sort((a,b)=> lowerBetter()? mm[a]-mm[b] : mm[b]-mm[a])[0];
+    const tied = ms.filter(m => { if (m===best) return false; const d=[]; by[best].forEach((v,f)=>{ if (by[m].has(f)) d.push(v-by[m].get(f)); }); const e=se(d); return e!==null && Math.abs(mean(d)) < 2*e; });
+    const isCit = s==='citrus';
+    lines.push('<b>'+SL(s).split(' (')[0]+'</b>: legjobb '+ML(best)+' ('+f3(mm[best])+')'+(tied.length ? '; nem különböztethető meg tőle: '+tied.map(ML).join(', ') : '')+(isCit ? ' (pseudo-GT, csak tájékoztató)' : '')+'.');
+  });
+  $('q2_lead').innerHTML = '<b>Felvételenként a legjobb</b> ('+ALIGN.find(a=>a.id===A).label+', '+mlabel()+'; „nem különböztethető meg” = a képkockánkénti különbség a mérési zajon belül van):<br>'+lines.join('<br>');
+}
+function quant(a,p){ if(!a.length) return null; const b=a.slice().sort((x,y)=>x-y), k=(b.length-1)*p, f=Math.floor(k), c=Math.min(f+1,b.length-1); return b[f]+(b[c]-b[f])*(k-f); }
+function q5b(){
+  const seqs = seqSet(), tr = [], ss = seqs.map(s=>K.seq.indexOf(s));
+  MODELS.forEach((m,k) => { const mi=K.model.indexOf(m), x=[],y=[],t=[];
+    COND.forEach(c => { for (let i=0;i<N;i++){ if (C.model[i]!==mi||!ss.includes(C.seq[i])||!match(i,c)) continue; const v=V[st.metric][i]; if (v===null) continue; x.push(CONDL[c]); y.push(v); t.push(V.n_fit[i]+' pont, képkocka #'+C.pos[i]); } });
+    tr.push({type:'box', x, y, name:ML(m), marker:{color:COL[k%5]}, boxpoints:'outliers', hovertext:t, hoverinfo:'y+text+name'}); });
+  Plotly.react('q5_box', tr, LAY(mlabel()+' képkockánként, szenzoronként (doboz = középső fele, vonal = medián)', {boxmode:'group', yaxis:{title:mlabel()}}));
+  let h = '<table class="val"><tr><th>'+mlabel()+': medián [alsó; felső negyed]</th>'+COND.map(c=>'<th>'+CONDL[c]+'</th>').join('')+'</tr>';
+  MODELS.forEach(m => { h += '<tr><td>'+ML(m)+'</td>'+COND.map(c=>{ const v=vals(m,c,seqs,st.metric); return '<td>'+(v.length? f3(quant(v,.5))+' ['+f3(quant(v,.25))+'; '+f3(quant(v,.75))+']':'NA')+'</td>'; }).join('')+'</tr>'; });
+  h += '</table>';
+  let h2 = '<table class="val"><tr><th>illesztéshez használt pontok</th>'+COND.map(c=>'<th>'+CONDL[c]+'</th>').join('')+'</tr><tr><td>medián</td>';
+  const nf = {}; COND.forEach(c => { const a=[]; for (let i=0;i<N;i++){ if (!ss.includes(C.seq[i])||K.family[C.family[i]]!=='sparse'||K.condition[C.condition[i]]!==c||C.control[i]!==0) continue; if (V.n_fit[i]!==null) a.push(V.n_fit[i]); } nf[c]=a; });
+  h2 += COND.map(c=>'<td>'+(nf[c].length?quant(nf[c],.5).toFixed(0):'NA')+'</td>').join('')+'</tr><tr><td>10-nél kevesebb pont</td>'+COND.map(c=>'<td>'+(nf[c].length?(nf[c].filter(v=>v<10).length/nf[c].length*100).toFixed(1)+' %':'NA')+'</td>').join('')+'</tr></table>';
+  $('q5_tab2').innerHTML = h + '<br>' + h2;
+  const notes = [];
+  MODELS.forEach(m => { const t=mean(vals(m,'tof8',seqs,st.metric)), c=mean(vals(m,'clean',seqs,st.metric)); if (t!==null&&c!==null&&(lowerBetter()? t<c : t>c)) notes.push(ML(m)); });
+  $('q5_note').innerHTML = 'A ToF-szerű szenzor kevés és csak közeli (≤ 4 m) pontot ad, ezért ott az illesztés bizonytalan; ezért a mediánt is mutatom. '
+    + (notes.length ? 'Ebben a nézetben a ToF-szerű szenzorral jobb az átlag, mint minden GT-ponttal: '+notes.join(', ')+'. Ezt nem úgy értem, hogy a szenzor segít; az okát nem vizsgáltam.' : '');
+}
+
+
+function q6(){
+  if (!D.q6) { $('q6_intro').innerHTML = 'Q6 <b>nem készült el</b> az időkereten belül (a többnézetes GPU-futtatás nem indult el). Ezért nincs 3D pontfelhő-nézegető sem. Q7 (bónusz) kimarad.'; ['q6_acc','q6_map','q6_cost','q6_3d','q6_lim'].forEach(i => { $(i).style.display='none'; }); return; }
+  const R = D.q6.rows, ix = c => R.cols.indexOf(c), seqs = (st.seq==='tg_ruins'||st.seq==='tg_supermarket') ? [st.seq] : ['tg_ruins','tg_supermarket'];
+  const col = {AbsRel:'AbsRel', delta1:'delta1', plane_dev_m:'plane_dev_m'}[st.metric];
+  const sel = (V,p,f) => R.data.filter(r => seqs.includes(r[ix('seq')]) && r[ix('V')]===V && (V===1 || r[ix('poses')]===p) && (f?f(r):true));
+  const VSL = [1,2,4,8], tr = [], tc = [], tm = [];
+  [[0,'póz nélkül','#2f6fed'],[1,'pózzal','#c0392b']].forEach(([p,lab,colr]) => {
+    const ys=[],es=[],w=[],mem=[];
+    VSL.forEach(V => { const rr = sel(V,p), a = rr.map(r=>r[ix(col)]).filter(x=>x!==null);
+      ys.push(mean(a)); es.push(se(a)); w.push(mean(rr.map(r=>r[ix('wall_s')]))); mem.push(mean(rr.map(r=>r[ix('peak_gpu_mib')]))); });
+    { const ma=[],mc=[],mea=[],mec=[]; VSL.forEach(V => { const rr=sel(V,p), a=rr.map(r=>r[ix('map_acc_m')]).filter(x=>x!==null), c=rr.map(r=>r[ix('map_comp_m')]).filter(x=>x!==null); ma.push(mean(a)); mea.push(se(a)); mc.push(mean(c)); mec.push(se(c)); });
+      tm.push({x:VSL, y:ma, error_y:{type:'data',array:mea,visible:true}, mode:'lines+markers', name:'pontosság, '+lab, line:{color:colr}});
+      tm.push({x:VSL, y:mc, error_y:{type:'data',array:mec,visible:true}, mode:'lines+markers', name:'lefedettség, '+lab, line:{color:colr,dash:'dot'}}); }
+    tr.push({x:VSL, y:ys, error_y:{type:'data',array:es,visible:true}, mode:'lines+markers', name:lab, line:{color:colr}});
+    tc.push({x:VSL, y:w, mode:'lines+markers', name:'idő [s], '+lab, line:{color:colr}});
+    tc.push({x:VSL, y:mem, mode:'lines+markers', name:'GPU-memória [MiB], '+lab, yaxis:'y2', line:{color:colr,dash:'dot'}});
+  });
+  Plotly.react('q6_acc', tr, LAY('Az első kép hibája ('+mlabel()+')', {xaxis:{title:'képek száma',type:'category'}, yaxis:{title:mlabel()}}));
+  Plotly.react('q6_map', tm, LAY('3D térkép hibája (kisebb a jobb)', {xaxis:{title:'képek száma',type:'category'}, yaxis:{title:'távolság a valódi térképtől [m]'}}));
+  Plotly.react('q6_cost', tc, LAY('Futásidő és memória', {xaxis:{title:'képek száma',type:'category'}, yaxis:{title:'futásidő [s]'}, yaxis2:{title:'GPU-memória [MiB]', overlaying:'y', side:'right'}}));
+  let h = '<table class="val"><tr><th>képek száma</th><th>póz</th><th>ablakok</th><th>első kép '+mlabel()+' (± SE)</th><th>idő [s]</th><th>GPU-memória [MiB]</th><th>térkép pontosság [m]</th><th>térkép lefedettség [m]</th></tr>';
+  VSL.forEach(V => (V===1?[0]:[0,1]).forEach(p => { const rr=sel(V,p), a=rr.map(r=>r[ix(col)]).filter(x=>x!==null);
+    h += '<tr><td>'+V+'</td><td>'+(V===1?'–':(p?'van':'nincs'))+'</td><td>'+a.length+'</td><td>'+f3(mean(a))+' ± '+f3(se(a))+'</td><td>'+f3(mean(rr.map(r=>r[ix('wall_s')])))+'</td><td>'+mean(rr.map(r=>r[ix('peak_gpu_mib')])).toFixed(0)+'</td><td>'+f3(mean(rr.map(r=>r[ix('map_acc_m')]).filter(x=>x!==null)))+'</td><td>'+f3(mean(rr.map(r=>r[ix('map_comp_m')]).filter(x=>x!==null)))+'</td></tr>'; }));
+  $('q6_tab').innerHTML = h + '</table>';
+  // generated sentences: paired differences over the same windows
+  const pd = (V1,p1,V2,p2) => { const A={}; sel(V1,p1).forEach(r=>A[r[ix('seq')]+'/'+r[ix('window')]]=r[ix(col)]); const d=[]; sel(V2,p2).forEach(r=>{ const k=r[ix('seq')]+'/'+r[ix('window')]; if (k in A && A[k]!==null && r[ix(col)]!==null) d.push(r[ix(col)]-A[k]); }); return d; };
+  const fm = d => f3(mean(d))+' ± '+f3(se(d))+' (n='+d.length+')';
+  $('q6_txt').innerHTML = '<b>Az első kép hibája 8 képpel, mínusz 1 képpel</b> (ugyanazokon az ablakokon, '+mlabel()+'): pózzal '+fm(pd(1,0,8,1))+'; póz nélkül '+fm(pd(1,0,8,0))+'. Ha a különbség kisebb, mint a ± érték kétszerese, a mérési zajon belül van.';
+  const seq0 = seqs[0], cl = D.q6.cloud[seq0];
+  $('q6_3dnote').innerHTML = st.seq==='citrus' ? '<b>A CitrusFarmhoz nincs Q6-adat</b> (nincs pontos kamerapóz), ezért itt a Ruins pontfelhőjét mutatom; a fenti ábrák a két TartanGround felvétel átlagai.' : '';
+  if (cl) {
+    const per = (arr, view, name, colr, sz) => ({type:'scatter3d', mode:'markers', name, x:arr.map(p=>p[0]), y:arr.map(p=>p[1]), z:arr.map(p=>p[2]), marker:{size:sz, color:view?view:colr, colorscale:view?'Turbo':undefined, opacity:.75, colorbar:view?{title:'kép', thickness:22, len:0.6}:undefined}});
+    const tr3 = [];
+    if (cl.gt) tr3.push(per(cl.gt, null, 'valódi térkép (GT)', '#999', 3));
+    if (cl.pose) tr3.push(per(cl.pose, cl.view, 'MapAnything, pózzal (szín = melyik kép)', null, 3.5));
+    if (cl.free) tr3.push(per(cl.free, cl.view, 'MapAnything, póz nélkül', null, 3.5));
+    Plotly.react('q6_3d', tr3, LAY('3D pontfelhő 8 képből: '+SL(seq0).split(' (')[0]+' (a jelmagyarázatra kattintva ki-be kapcsolható)', {legend:{itemsizing:'constant', font:{size:14}}, scene:{aspectmode:'data'}, margin:{l:0,r:0,t:40,b:0}}));
+  }
+}
+
+// linked view (images + 3D point cloud) for the selected sequence and slider position
+function linked(){
+  $('posTxt').textContent = '#'+st.pos;
+  const seq = st.seq==='all' ? K.seq[0] : st.seq;
+  const f = D.frames.findIndex(fr=>fr.seq===seq && fr.pos===st.pos);
+  if (f>=0) showFrame(f, st.model);
+}
+function renderAll(){ q1(); q2(); q2b(); q3(); q4(); q5(); q5b(); q6(); }
+function init(){
+  $('hash').textContent = D.hash;
+  const ss = $('selSeq'); ss.innerHTML = '<option value="all">mind a három</option>' + K.seq.map(s=>'<option value="'+s+'">'+SL(s)+'</option>').join('');
+  $('selAlign').innerHTML = ALIGN.map(a=>'<option value="'+a.id+'"'+(a.id==='oracle'?' selected':'')+'>'+a.label+'</option>').join('');
+  $('selModel').innerHTML = MODELS.map(m=>'<option value="'+m+'"'+(m===st.model?' selected':'')+'>'+ML(m)+'</option>').join('');
+  $('selPos').max = D.nperseq-1;
+  const names = ['Q1 Illesztés','Q2 Szintetikus vs valós','Q3 Hol a hiba?','Q4 Confidence','Q5 Kevés szenzorpont','Q6 Több kép','Statisztika','Korlátok','Szöveg'];
+  $('nav').innerHTML = names.map((n,i)=>'<button data-t="t'+(i+1)+'">'+n+'</button>').join('');
+  const show = id => { document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===id)); document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===id)); setTimeout(()=>window.dispatchEvent(new Event('resize')),30); };
+  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t)); show('t1');
+  const upd = () => { st.seq=$('selSeq').value; st.metric=$('selMetric').value; st.align=$('selAlign').value; st.ovar=$('selOVar').value; st.model=$('selModel').value; renderAll(); linked(); };
+  ['selSeq','selMetric','selAlign','selOVar','selModel'].forEach(id=>$(id).onchange=upd);
+  $('selPos').oninput = () => { st.pos=+$('selPos').value; linked(); };
+  $('lkMap').onchange = linked;
+  renderAll(); linked();
+}
+init();
+</script></body></html>

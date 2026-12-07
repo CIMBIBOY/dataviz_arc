@@ -1,0 +1,43 @@
+Copyright (c) 2026 Czimber Márk. All rights reserved.
+
+This applies to the source code, documentation and dashboard design in this repository, except for the
+third-party material listed below, which remains under its own licence.
+
+THIRD-PARTY NOTICES
+
+Datasets (derived images, depth maps and metrics are included in data/ and dashboard.html)
+
+  CitrusFarm Dataset - UCR Robotics, University of California, Riverside
+    https://github.com/UCR-Robotics/Citrus-Farm-Dataset
+    Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+    https://creativecommons.org/licenses/by-sa/4.0/
+    The CitrusFarm-derived parts of data/ and dashboard.html (example RGB frames, depth maps,
+    error maps and per-frame metrics of sequence 03_13B_Jackal) are adaptations of the dataset:
+    frames were cropped, resized and evaluated as described in README.md. These parts are
+    distributed under CC BY-SA 4.0.
+
+  TartanGround - Carnegie Mellon University (TartanAir project)
+    https://tartanair.org/tartanground.html
+    The TartanGround page does not name a separate licence; tartanair.org states that the
+    TartanAir V2 dataset is licensed under Creative Commons Attribution 4.0 International
+    (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/) and its toolkit under MIT.
+    The TartanGround-derived parts of data/ and dashboard.html (sequences Ruins_P0005 and
+    Supermarket_P0003) are adaptations: frames were resized, cropped and evaluated as
+    described in README.md.
+
+Models (code is installed separately; weights are downloaded from the Hugging Face Hub and are
+not included in this repository)
+
+  Depth Anything V2 - code: https://github.com/DepthAnything/Depth-Anything-V2 (Apache-2.0)
+    weights depth-anything/Depth-Anything-V2-Small: Apache-2.0
+    weights depth-anything/Depth-Anything-V2-Large: CC BY-NC 4.0 (non-commercial use only)
+  MoGe / MoGe-2 - code: https://github.com/microsoft/MoGe (MIT; the DINOv2 code in
+    moge/model/modules/dinov2 is Apache-2.0)
+    weights Ruicheng/moge-2-vits-normal, Ruicheng/moge-2-vitl-normal: MIT
+  MapAnything - code: https://github.com/facebookresearch/map-anything (Apache-2.0)
+    weights facebook/map-anything-apache: Apache-2.0
+
+Software embedded in dashboard.html
+
+  plotly.js - https://github.com/plotly/plotly.js
+    plotly.js v3.5.0, Copyright 2012-2026, Plotly, Inc. Licence: MIT (notice kept in the embedded file)

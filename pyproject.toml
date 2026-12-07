@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "depthdash"
+version = "1.0.0"
+description = "Diagnostic dashboard for monocular depth models: how much does the evaluation alignment matter? (BME VIK homework)"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Czimber Márk" }]
+license = { file = "LICENSE" }
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "pyarrow>=12",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "pillow>=9",
+    "plotly>=5",
+    "markdown>=3.4",
+]
+
+[project.optional-dependencies]
+# recomputation of data/ from the raw datasets (GPU); Depth Anything V2 additionally needs a clone of its
+# official repository on DEPTHDASH_DA2_REPO (it is not a pip package), see README
+compute = [
+    "torch>=2.1",
+    "torchvision",
+    "opencv-python",
+    "rosbags",
+    "huggingface_hub",
+    "moge @ git+https://github.com/microsoft/MoGe.git@74fbce0",
+    "mapanything @ git+https://github.com/facebookresearch/map-anything.git@f7ebafb",
+]
+test = ["pytest", "torch>=2.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+depthdash = ["dashboard_template.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
